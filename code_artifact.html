@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>鉄道会社当てゲーム</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            rail: {
+              navy: '#0f2547',
+              blue: '#1d4ed8',
+              sky: '#eef4ff',
+              green: '#10b981',
+              gold: '#f59e0b'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans JP', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #e0ecff 0%, #f8fafc 50%, #ecfdf5 100%);
+      min-height: 100vh;
+    }
+    @keyframes trainMove {
+      0% { transform: translateX(-24px); opacity: 0; }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { transform: translateX(120px); opacity: 0; }
+    }
+    .animate-train {
+      animation: trainMove 1.1s ease-in-out infinite;
+    }
+    .fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body class="font-sans text-slate-800 antialiased flex flex-col items-center justify-center p-3 sm:p-6">
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-rail-navy text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+    コピーしました！
+  </div>
+
+  <!-- メインカード -->
+  <main class="w-full max-w-md bg-white/95 backdrop-blur rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden">
+    <!-- ヘッダー（駅名標風デザイン） -->
+    <header class="bg-rail-navy text-white px-5 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-xl shadow-inner">
+          🚄
+        </div>
+        <div>
+          <h1 class="text-base font-black tracking-tight leading-tight">鉄道会社当てゲーム</h1>
+          <p class="text-[11px] text-blue-200 font-medium">JR・私鉄・三セク・公営 対応</p>
+        </div>
+      </div>
+      <button id="btn-restart-top" class="text-[11px] font-bold bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-full transition cursor-pointer">
+        最初から
+      </button>
+    </header>
+    <div class="h-1.5 w-full bg-gradient-to-r from-rail-green via-rail-blue to-rail-gold"></div>
+
+    <!-- コンテンツ領域 -->
+    <div class="p-5 sm:p-6 relative min-h-[420px] flex flex-col justify-center">
+
+      <!-- 1. スタート画面 -->
+      <section id="screen-start" class="text-center space-y-5 fade-in">
+        <div class="w-20 h-20 mx-auto rounded-3xl bg-rail-sky border border-blue-100 flex items-center justify-center text-5xl shadow-sm">
+          🚃
+        </div>
+        <div class="space-y-2">
+          <h2 class="text-xl font-black text-rail-navy">思い浮かべている鉄道会社を<br>ズバリ当てます！</h2>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            頭の中に日本の鉄道会社を1社だけ思い浮かべてください。<br>
+            5つの選択肢で答えていくと、イメージカラーや路線・特徴から推理します。
+          </p>
+        </div>
+
+        <div class="bg-rail-sky/70 rounded-2xl p-4 text-left space-y-1.5 border border-slate-200/80">
+          <p class="text-xs font-bold text-rail-navy flex items-center gap-1.5">
+            <span>🚉</span> 全ジャンル対応
+          </p>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            JR各社（旅客・貨物）・大手/準大手/中小私鉄・第三セクター・地下鉄・路面電車・モノレール・新交通システムまで収録。毎回ランダムな切り口で出題します！
+          </p>
+        </div>
+
+        <div class="space-y-2.5 pt-1">
+          <button id="btn-start" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-rail-navy to-rail-blue text-white font-bold text-sm shadow-lg shadow-blue-900/20 hover:opacity-95 active:scale-[0.98] transition cursor-pointer">
+            ゲームをはじめる 🚦
+          </button>
+          <a id="btn-share-start" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-2xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-2 hover:bg-slate-800 transition">
+            <span>𝕏</span> このゲームをシェアする
+          </a>
+        </div>
+        <p class="text-[11px] text-slate-400">独立動作・オフライン推理エンジン搭載</p>
+      </section>
+
+      <!-- 2. 質問画面 -->
+      <section id="screen-question" class="hidden space-y-5 fade-in">
+        <!-- 進捗＆確信度 -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span id="question-count" class="text-rail-navy bg-rail-sky px-2.5 py-1 rounded-full">Q1</span>
+            <span id="confidence-text" class="text-slate-500">推理の確信度: 0%</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div id="confidence-bar" class="h-full bg-gradient-to-r from-rail-green to-rail-blue rounded-full transition-all duration-500" style="width: 5%"></div>
+          </div>
+        </div>
+
+        <!-- 質問カード -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 min-h-[120px] flex flex-col justify-center items-center text-center space-y-2 relative overflow-hidden">
+          <span id="question-category" class="text-[11px] font-bold text-rail-blue bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full">
+            営業エリア
+          </span>
+          <p id="question-text" class="text-base sm:text-lg font-bold text-rail-navy leading-snug">
+            質問を読み込んでいます...
+          </p>
+        </div>
+
+        <!-- 5択ボタン -->
+        <div class="space-y-2">
+          <button data-answer="はい" class="choice-btn w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition cursor-pointer">
+            はい
+          </button>
+          <button data-answer="どちらかと言うとはい" class="choice-btn w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-sm active:scale-[0.98] transition cursor-pointer">
+            どちらかと言うとはい
+          </button>
+          <button data-answer="わからない" class="choice-btn w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm active:scale-[0.98] transition cursor-pointer">
+            わからない
+          </button>
+          <button data-answer="どちらかと言うといいえ" class="choice-btn w-full py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-sm active:scale-[0.98] transition cursor-pointer">
+            どちらかと言うといいえ
+          </button>
+          <button data-answer="いいえ" class="choice-btn w-full py-3 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition cursor-pointer">
+            いいえ
+          </button>
+        </div>
+
+        <div class="flex justify-center pt-1">
+          <button id="btn-undo" disabled class="text-xs font-bold text-slate-400 hover:text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
+            ← 1つ前の質問に戻る
+          </button>
+        </div>
+      </section>
+
+      <!-- ローディングオーバーレイ -->
+      <div id="loading-overlay" class="hidden absolute inset-0 bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center z-20 rounded-b-3xl">
+        <div class="w-36 h-12 relative overflow-hidden flex items-center">
+          <div class="text-3xl animate-train">🚄</div>
+          <div class="absolute bottom-2 left-0 right-0 h-0.5 bg-slate-300"></div>
+        </div>
+        <p class="text-xs font-bold text-rail-navy mt-2">次の質問・候補を分析中...</p>
+      </div>
+
+      <!-- 3. 結果画面 -->
+      <section id="screen-result" class="hidden text-center space-y-4 fade-in">
+        <p id="result-subtitle" class="text-xs font-bold text-slate-500">あなたの思い浮かべている鉄道会社は…</p>
+        <div class="bg-gradient-to-b from-rail-sky to-white border border-blue-100 rounded-2xl p-5 space-y-3 shadow-sm">
+          <div id="result-emoji" class="text-5xl">🚄</div>
+          <h2 id="result-name" class="text-2xl font-black text-rail-navy">JR東日本</h2>
+          <div class="text-left bg-white rounded-xl p-3 border border-slate-100 space-y-1.5 text-xs">
+            <div class="flex gap-2">
+              <span class="font-bold text-slate-400 w-16 shrink-0">エリア</span>
+              <span id="meta-area" class="font-semibold text-slate-700">-</span>
+            </div>
+            <div class="flex gap-2">
+              <span class="font-bold text-slate-400 w-16 shrink-0">カラー</span>
+              <span id="meta-color" class="font-semibold text-slate-700">-</span>
+            </div>
+            <div class="flex gap-2">
+              <span class="font-bold text-slate-400 w-16 shrink-0">代表路線</span>
+              <span id="meta-lines" class="font-semibold text-slate-700">-</span>
+            </div>
+          </div>
+          <p id="result-comment" class="text-xs text-slate-600 leading-relaxed"></p>
+        </div>
+
+        <!-- 当たったか確認 -->
+        <div id="verify-box" class="space-y-2">
+          <p class="text-xs font-bold text-rail-navy">合っていますか？</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-correct" class="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm transition cursor-pointer">
+              当たり！🎉
+            </button>
+            <button id="btn-wrong-continue" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition cursor-pointer">
+              違う（続ける）
+            </button>
+          </div>
+          <button id="btn-giveup" class="text-xs font-bold text-slate-400 hover:text-slate-600 pt-1 cursor-pointer">
+            参った！答えを教える
+          </button>
+        </div>
+
+        <!-- 当たりのお祝い -->
+        <div id="celebrate-box" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
+          <p class="text-base font-black text-emerald-700">やったー！見事的中！🎉</p>
+          <p id="celebrate-meta" class="text-xs text-emerald-600 font-medium"></p>
+        </div>
+
+        <!-- 答えを教えるフォーム -->
+        <div id="teach-box" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3 text-left">
+          <p class="text-xs font-bold text-rail-navy text-center">残念…参りました！<br>どの鉄道会社を思い浮かべていましたか？</p>
+          <form id="teach-form" class="space-y-2">
+            <input
+              id="actual-company-input"
+              type="text"
+              placeholder="例：能勢電鉄、肥薩おれんじ鉄道 など"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-rail-blue"
+            >
+            <p id="teach-error" class="hidden text-xs font-bold text-rose-500">鉄道会社名を入力してください</p>
+            <button
+              id="btn-reveal"
+              type="submit"
+              class="w-full py-2.5 rounded-xl bg-rail-navy hover:bg-rail-blue text-white font-bold text-sm transition cursor-pointer"
+            >
+              答えを送信する
+            </button>
+          </form>
+        </div>
+
+        <!-- 教えてもらった後のお礼 -->
+        <div id="reaction-box" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-1">
+          <p id="reaction-thanks" class="text-sm font-black text-amber-800"></p>
+          <p id="reaction-text" class="text-xs text-amber-700"></p>
+        </div>
+
+        <!-- シェア＆もう一度 -->
+        <div class="grid grid-cols-2 gap-2 pt-2">
+          <a id="btn-share-result" href="#" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+            <span>𝕏</span> 結果をシェア
+          </a>
+          <button id="btn-copy-result" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer">
+            📋 結果をコピー
+          </button>
+        </div>
+        <button id="btn-restart-result" class="w-full py-3 rounded-xl bg-rail-sky hover:bg-blue-100 text-rail-navy font-bold text-sm transition cursor-pointer">
+          もう一度あそぶ 🔄
+        </button>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 独立動作版：内蔵データ＆独自推理エンジン（APIキー不要）
+    // =========================================================================
+
+    // 質問データベース（JR・大手私鉄の直接質問は除外し、私鉄かどうかに統一）
+    const QUESTIONS = [
+      { id: 'is_shitetsu', category: '会社形態', text: 'その鉄道会社は、私鉄ですか？' },
+      { id: 'is_third_sector', category: '会社形態', text: '第三セクター（自治体と民間が出資する会社）ですか？' },
+      { id: 'is_public', category: '会社形態', text: '公営（市営・都営など自治体が直接運営）ですか？' },
+
+      { id: 'area_hokkaido', category: '営業エリア', text: '北海道を走っていますか？' },
+      { id: 'area_tohoku', category: '営業エリア', text: '東北地方を走っていますか？' },
+      { id: 'area_kanto', category: '営業エリア', text: '関東地方を走っていますか？' },
+      { id: 'area_chubu', category: '営業エリア', text: '中部・甲信越・北陸地方を走っていますか？' },
+      { id: 'area_kansai', category: '営業エリア', text: '近畿（関西）地方を走っていますか？' },
+      { id: 'area_chugoku_shikoku', category: '営業エリア', text: '中国・四国地方を走っていますか？' },
+      { id: 'area_kyushu', category: '営業エリア', text: '九州地方を走っていますか？' },
+      { id: 'area_tokyo_direct', category: '営業エリア', text: '東京都内に駅がありますか？' },
+      { id: 'area_osaka_direct', category: '営業エリア', text: '大阪府内に駅がありますか？' },
+
+      { id: 'color_blue', category: 'イメージカラー', text: 'イメージカラーや代表的な車両の色に「青・水色・紺」が含まれますか？' },
+      { id: 'color_red', category: 'イメージカラー', text: 'イメージカラーや代表的な車両の色に「赤・えんじ・ピンク」が含まれますか？' },
+      { id: 'color_green', category: 'イメージカラー', text: 'イメージカラーや代表的な車両の色に「緑・黄緑」が含まれますか？' },
+      { id: 'color_orange', category: 'イメージカラー', text: 'イメージカラーや代表的な車両の色に「オレンジ・黄色・ゴールド」が含まれますか？' },
+      { id: 'color_black_silver', category: 'イメージカラー', text: '代表的な車両に「黒・銀・ステンレス」の印象が強いですか？' },
+
+      { id: 'has_limited_express', category: '特急・観光列車', text: '独自の有料特急や有名な観光列車を運行していますか？' },
+      { id: 'has_shinkansen', category: '路線形態', text: '新幹線を運行していますか？' },
+      { id: 'is_subway', category: '路線形態', text: '主な路線は地下鉄ですか？' },
+      { id: 'is_tram', category: '路線形態', text: '路面電車（併用軌道）を運行していますか？' },
+      { id: 'is_monorail', category: '路線形態', text: 'モノレールや新交通システムを運行していますか？' },
+      { id: 'is_non_electric', category: '路線形態', text: '気動車（ディーゼルカー）がメインの非電化路線がありますか？' },
+      { id: 'is_airport', category: '駅名・ターミナル', text: '空港へ直接乗り入れている路線がありますか？' },
+      { id: 'is_sea', category: '路線形態', text: '海沿いを走る区間や海に近い路線がありますか？' },
+      { id: 'is_mountain', category: '路線形態', text: '山間部や温泉地・観光地へ向かう路線がありますか？' },
+      { id: 'has_cargo', category: '路線形態', text: '貨物列車の運行をメインにしていますか？' },
+      { id: 'has_character', category: '特急・観光列車', text: 'ユニークな駅名やご当地・観光キャンペーンで知られていますか？' }
+    ];
+
+    const ALL_TRAIT_KEYS = QUESTIONS.map(q => q.id);
+    const BASE_TRAITS = Object.fromEntries(ALL_TRAIT_KEYS.map(k => [k, 0]));
+    function makeTraits(overrides) {
+      return { ...BASE_TRAITS, ...overrides };
+    }
+
+    const RAILWAYS = [
+      {
+        name: 'JR東日本', emoji: '🚅', area: '関東・東北・甲信越', color: '緑（グリーン）', lines: '山手線・中央線・東北新幹線・成田エクスプレス',
+        comment: '首都圏から東北・信越まで広大なネットワークを持つ会社。SuicaやE235系などでおなじみです。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 0, area_tohoku: 1, area_kanto: 1, area_chubu: 0.7, area_tokyo_direct: 1, color_green: 1, color_orange: 0.6, has_limited_express: 1, has_shinkansen: 1, is_airport: 1, is_sea: 0.7, is_mountain: 0.8 })
+      },
+      {
+        name: 'JR東海', emoji: '🚄', area: '東海・関東・関西', color: 'オレンジ', lines: '東海道新幹線・東海道線・特急ひだ・特急しなの',
+        comment: '東京・名古屋・大阪を結ぶ日本の大動脈「東海道新幹線」を運行しています。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 0, area_kanto: 0.8, area_chubu: 1, area_kansai: 0.8, area_tokyo_direct: 1, area_osaka_direct: 1, color_orange: 1, color_blue: 0.7, has_limited_express: 1, has_shinkansen: 1, is_sea: 0.6, is_mountain: 0.7 })
+      },
+      {
+        name: 'JR西日本', emoji: '🚆', area: '近畿・北陸・中国・九州一部', color: '青（ブルー）', lines: '山陽新幹線・大阪環状線・特急サンダーバード・はるか',
+        comment: 'アーバンネットワークの「新快速」から北陸・山陽新幹線、ローカル線まで幅広い路線網を誇ります。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 0, area_chubu: 0.7, area_kansai: 1, area_chugoku_shikoku: 1, area_kyushu: 0.4, area_osaka_direct: 1, color_blue: 1, has_limited_express: 1, has_shinkansen: 1, is_airport: 1, is_sea: 0.8, is_mountain: 0.8 })
+      },
+      {
+        name: 'JR北海道', emoji: '❄️', area: '北海道', color: 'ライトグリーン', lines: '北海道新幹線・特急北斗・快速エアポート',
+        comment: '広大な北の大地を駆け抜ける路線網。札幌圏の通勤路線から冬の絶景路線まで魅力満載です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 0, area_hokkaido: 1, color_green: 1, has_limited_express: 1, has_shinkansen: 1, is_non_electric: 1, is_airport: 1, is_sea: 0.9, is_mountain: 0.9 })
+      },
+      {
+        name: 'JR四国', emoji: '🌊', area: '四国', color: 'ライトブルー', lines: '瀬戸大橋線・特急しおかぜ・伊予灘ものがたり',
+        comment: '本州と四国を結ぶ瀬戸大橋線や、全国的に人気の観光列車「ものがたり列車」が有名です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 0, area_chugoku_shikoku: 1, color_blue: 1, has_limited_express: 1, is_non_electric: 1, is_sea: 1, is_mountain: 0.8, has_character: 1 })
+      },
+      {
+        name: 'JR九州', emoji: '🚂', area: '九州', color: '赤（レッド）', lines: '九州新幹線・特急ソニック・ななつ星in九州',
+        comment: '水戸岡鋭治氏デザインの個性豊かな車両や、豪華寝台列車「ななつ星in九州」で知られています。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 0, area_kyushu: 1, color_red: 1, color_black_silver: 0.7, has_limited_express: 1, has_shinkansen: 1, is_non_electric: 1, is_sea: 0.9, is_mountain: 0.9, has_character: 1 })
+      },
+      {
+        name: 'JR貨物', emoji: '📦', area: '全国', color: 'ブルー・レッド', lines: '東海道・山陽・東北など全国の貨物列車',
+        comment: '日本全国の物流を支える貨物専門の鉄道会社。桃太郎や金太郎の愛称を持つ機関車が活躍中です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 0, area_hokkaido: 1, area_tohoku: 1, area_kanto: 1, area_chubu: 1, area_kansai: 1, area_chugoku_shikoku: 1, area_kyushu: 1, area_tokyo_direct: 1, area_osaka_direct: 1, color_blue: 1, color_red: 0.6, has_cargo: 1 })
+      },
+      {
+        name: '東京メトロ', emoji: '🚇', area: '東京・千葉・埼玉', color: '水色（ライトブルー）', lines: '銀座線・丸ノ内線・東西線・千代田線',
+        comment: '首都・東京の地下を縦横無尽に結ぶ地下鉄網。路線ごとのカラフルなラインカラーが特徴です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_blue: 1, is_subway: 1 })
+      },
+      {
+        name: '都営地下鉄', emoji: '🚇', area: '東京', color: '緑（グリーン）', lines: '浅草線・三田線・新宿線・大江戸線',
+        comment: '東京都交通局が運営する公営地下鉄。大江戸線や浅草線など4路線を展開しています。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 1, area_kanto: 1, area_tokyo_direct: 1, color_green: 1, is_subway: 1 })
+      },
+      {
+        name: '東急電鉄', emoji: '🚃', area: '東京・神奈川', color: '赤（レッド）', lines: '東横線・田園都市線・目黒線・大井町線',
+        comment: '渋谷を起点に横浜や田園調布など洗練された街を結ぶ私鉄。他社線との直通運転も豊富です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_red: 1, color_black_silver: 0.8 })
+      },
+      {
+        name: '小田急電鉄', emoji: '🚄', area: '東京・神奈川', color: '青（ブルー）', lines: '小田原線・江ノ島線・特急ロマンスカー',
+        comment: '新宿から箱根・江の島方面へ。展望席のある「ロマンスカー」は大人気の観光特急です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_blue: 1, has_limited_express: 1, is_sea: 0.6, is_mountain: 0.9 })
+      },
+      {
+        name: '京王電鉄', emoji: '🚃', area: '東京・神奈川', color: 'チェリーレッド・インディゴブルー', lines: '京王線・井の頭線・京王ライナー',
+        comment: '新宿・渋谷を起点に八王子や高尾山方面を結ぶ私鉄。高尾山へのハイキング客にも人気です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_red: 0.8, color_blue: 0.8, is_mountain: 0.7 })
+      },
+      {
+        name: '東武鉄道', emoji: '🚆', area: '東京・埼玉・千葉・栃木・群馬', color: 'オレンジ・ブルー', lines: '東武スカイツリーライン・東上線・特急スペーシアX',
+        comment: '関東で最長級の路線距離を持つ私鉄。日光・鬼怒川方面へ向かう豪華特急が有名です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_blue: 0.8, color_orange: 0.8, has_limited_express: 1, is_mountain: 0.9 })
+      },
+      {
+        name: '西武鉄道', emoji: '🚆', area: '東京・埼玉', color: '黄色・青', lines: '池袋線・新宿線・特急ラビュー',
+        comment: '池袋・西武新宿を起点に所沢・秩父方面へ。全面ガラス張りの特急「ラビュー」が話題です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_orange: 0.9, color_blue: 0.7, has_limited_express: 1, is_mountain: 0.8 })
+      },
+      {
+        name: '京急電鉄', emoji: '🚄', area: '東京・神奈川', color: '赤（レッド）', lines: '京急本線・空港線・快特',
+        comment: '品川から羽田空港・横浜・三浦半島を結ぶ私鉄。「赤い電車」と爆速の快特で有名です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_red: 1, is_airport: 1, is_sea: 0.8 })
+      },
+      {
+        name: '京成電鉄', emoji: '✈️', area: '東京・千葉', color: '青・赤', lines: '京成本線・成田スカイアクセス・スカイライナー',
+        comment: '上野・日暮里から成田空港へ最速で結ぶ「スカイライナー」を運行しています。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_blue: 0.9, color_red: 0.8, has_limited_express: 1, is_airport: 1 })
+      },
+      {
+        name: '相模鉄道（相鉄）', emoji: '🚆', area: '神奈川・東京', color: 'ヨコハマネイビーブルー', lines: '相鉄本線・いずみ野線・相鉄新横浜線',
+        comment: '横浜を中心に展開。近年はJR線・東急線との直通運転を開始し、洗練された紺色の車両が人気です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 0.9, color_blue: 1 })
+      },
+      {
+        name: '近畿日本鉄道（近鉄）', emoji: '🚄', area: '大阪・奈良・京都・三重・愛知', color: '赤・白', lines: '大阪線・名古屋線・特急しまかぜ・ひのとり',
+        comment: '日本最長の私鉄ネットワーク！伊勢志摩や奈良・名古屋を多彩な豪華特急で結んでいます。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_chubu: 0.8, area_kansai: 1, area_osaka_direct: 1, color_red: 1, has_limited_express: 1, is_sea: 0.6, is_mountain: 0.8 })
+      },
+      {
+        name: '阪急電鉄', emoji: '🚃', area: '大阪・兵庫・京都', color: 'マルーン（えんじ）', lines: '神戸線・宝塚線・京都線・京とれいん',
+        comment: '上品で美しい「阪急マルーン」の車体と、洗練された駅デザインで圧倒的な人気を誇ります。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, area_osaka_direct: 1, color_red: 1, is_mountain: 0.7 })
+      },
+      {
+        name: '阪神電気鉄道', emoji: '🐯', area: '大阪・兵庫', color: 'オレンジ・青・赤', lines: '阪神本線・阪神なんば線',
+        comment: '大阪梅田と神戸三宮を結ぶ私鉄。甲子園球場へのアクセス路線としてもおなじみです。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, area_osaka_direct: 1, color_orange: 0.9, color_blue: 0.6, is_sea: 0.5 })
+      },
+      {
+        name: '京阪電気鉄道', emoji: '🚆', area: '大阪・京都・滋賀', color: '緑（グリーン）', lines: '京阪本線・特急プレミアムカー',
+        comment: '大阪と京都を結ぶ「おけいはん」の路線。2階建て車両やプレミアムカーなどユニークな特急が魅力です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, area_osaka_direct: 1, color_green: 1, has_limited_express: 0.8, is_mountain: 0.6 })
+      },
+      {
+        name: '南海電気鉄道', emoji: '✈️', area: '大阪・和歌山', color: '青・オレンジ', lines: '南海本線・高野線・特急ラピート',
+        comment: '難波から関西空港を結ぶ個性的なデザインの特急「ラピート」や、高野山への路線が有名です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, area_osaka_direct: 1, color_blue: 0.9, color_orange: 0.7, has_limited_express: 1, is_airport: 1, is_mountain: 0.8 })
+      },
+      {
+        name: '名古屋鉄道（名鉄）', emoji: '🚄', area: '愛知・岐阜', color: '赤（スカーレット）', lines: '名古屋本線・空港線・ミュースカイ',
+        comment: '真っ赤な車体とミュージックホーンでおなじみ。中部国際空港への特急「ミュースカイ」を運行しています。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_chubu: 1, color_red: 1, has_limited_express: 1, is_airport: 1 })
+      },
+      {
+        name: '西日本鉄道（西鉄）', emoji: '🚃', area: '福岡', color: 'アイスグリーン・赤', lines: '天神大牟田線・太宰府線',
+        comment: '九州唯一の大手私鉄。福岡天神と久留米・大牟田・太宰府を結び、バス網も日本最大級です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kyushu: 1, color_green: 0.8, color_red: 0.7, has_limited_express: 0.7 })
+      },
+      {
+        name: '山陽電気鉄道', emoji: '🌊', area: '兵庫', color: '青・赤・シルバー', lines: '山陽電鉄本線・網干線',
+        comment: '神戸西代から姫路を結ぶ私鉄。瀬戸内海沿いを走る区間や阪神直通の特急が親しまれています。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, color_blue: 0.8, color_red: 0.6, color_black_silver: 0.7, has_limited_express: 0.6, is_sea: 0.9 })
+      },
+      {
+        name: '神戸電鉄', emoji: '⛰️', area: '兵庫', color: '赤・アイボリー', lines: '有馬線・三田線・粟生線・公園都市線',
+        comment: '六甲山地を越えて有馬温泉や三田方面へ走る急勾配・急曲線の多い私鉄です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, color_red: 0.9, is_mountain: 1 })
+      },
+      {
+        name: '北大阪急行電鉄', emoji: '🚇', area: '大阪', color: '赤・白', lines: '南北線',
+        comment: '大阪メトロ御堂筋線と直通し、千里中央〜箕面萱野を結ぶ北摂の重要路線です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, area_osaka_direct: 1, color_red: 0.8, color_black_silver: 0.7 })
+      },
+      {
+        name: '江ノ島電鉄（江ノ電）', emoji: '🌊', area: '神奈川', color: '緑・黄', lines: '江ノ島電鉄線（藤沢〜鎌倉）',
+        comment: '湘南の海沿いや民家の軒先をコトコト走る大人気の路面電車区間を持つ鉄道です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, color_green: 1, color_orange: 0.9, is_tram: 1, is_sea: 1, has_character: 1 })
+      },
+      {
+        name: '叡山電鉄（叡電）', emoji: '🍁', area: '京都', color: '緑・赤・オレンジ', lines: '叡山本線・鞍馬線・展望列車きらら',
+        comment: '京都の出町柳から比叡山や鞍馬・貴船へ向かう路線。秋の「もみじのトンネル」は絶景です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, color_green: 0.9, color_red: 0.8, has_limited_express: 0.7, is_mountain: 1, has_character: 1 })
+      },
+      {
+        name: '富士急行', emoji: '🗻', area: '山梨', color: '青・赤・黒', lines: '大月線・河口湖線・富士急行線',
+        comment: '富士山麓を走る鉄道。フジサン特急やトーマスランド号など個性的な列車が人気です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_chubu: 1, color_blue: 0.9, color_red: 0.7, has_limited_express: 0.9, is_mountain: 1, has_character: 1 })
+      },
+      {
+        name: 'しなの鉄道', emoji: '⛰️', area: '長野', color: '赤・青', lines: 'しなの鉄道線・北しなの線',
+        comment: '軽井沢や上田・長野を結ぶ第三セクター鉄道。観光列車「ろくもん」も人気です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 1, is_public: 0, area_chubu: 1, color_red: 0.8, color_blue: 0.6, is_mountain: 0.9, has_character: 0.8 })
+      },
+      {
+        name: 'えちごトキめき鉄道', emoji: '🚄', area: '新潟', color: '赤・青・緑', lines: '日本海ひすいライン・妙高はねうまライン・雪月花',
+        comment: '北陸新幹線開業に伴い誕生した第三セクター。絶景の観光列車「雪月花」が大人気です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 1, is_public: 0, area_chubu: 1, color_red: 0.8, color_blue: 0.8, has_limited_express: 0.8, is_non_electric: 1, is_sea: 1, is_mountain: 0.9, has_character: 1 })
+      },
+      {
+        name: '三陸鉄道', emoji: '🌊', area: '岩手', color: '青・赤・白', lines: 'リアス線',
+        comment: '岩手の美しいリアス式海岸を走る第三セクター。復興のシンボルとしても全国に愛されています。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 1, is_public: 0, area_tohoku: 1, color_blue: 0.9, color_red: 0.8, is_non_electric: 1, is_sea: 1, has_character: 1 })
+      },
+      {
+        name: 'いすみ鉄道', emoji: '🌼', area: '千葉', color: '黄色（イエロー）', lines: 'いすみ線',
+        comment: '房総の菜の花畑の中を黄色い気動車が走る人気の第三セクター路線です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 1, is_public: 0, area_kanto: 1, color_orange: 1, is_non_electric: 1, is_mountain: 0.7, has_character: 1 })
+      },
+      {
+        name: '銚子電気鉄道（銚子電鉄）', emoji: '🍘', area: '千葉', color: 'えんじ・緑・黄', lines: '銚子電鉄線',
+        comment: '「ぬれ煎餅」や「まずい棒」などユニークな副業と愛情あふれる運営で有名なローカル私鉄です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, color_red: 0.8, color_green: 0.7, is_sea: 0.9, has_character: 1 })
+      },
+      {
+        name: 'ゆりかもめ', emoji: '🚝', area: '東京', color: '青・緑・白', lines: '東京臨海新交通臨海線',
+        comment: '新橋からお台場・豊洲を結ぶ自動運転の新交通システム。レインボーブリッジからの眺めは抜群です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 1, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_blue: 0.9, is_monorail: 1, is_sea: 1 })
+      },
+      {
+        name: '東京モノレール', emoji: '🚝', area: '東京', color: '青・赤・白', lines: '東京モノレール羽田空港線',
+        comment: '浜松町と羽田空港を結ぶモノレール。東京湾沿いを駆け抜ける景色とスピード感が魅力です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_blue: 0.9, color_red: 0.7, is_monorail: 1, is_airport: 1, is_sea: 1 })
+      },
+      {
+        name: '大阪モノレール', emoji: '🚝', area: '大阪', color: '青（ブルー）', lines: '大阪モノレール線・彩都線',
+        comment: '大阪空港（伊丹空港）や万博記念公園を結ぶ、世界有数の路線距離を持つモノレールです。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 1, is_public: 0, area_kansai: 1, area_osaka_direct: 1, color_blue: 1, is_monorail: 1, is_airport: 1 })
+      },
+      {
+        name: '広島電鉄（広電）', emoji: '🚊', area: '広島', color: '緑（グリーン）', lines: '広電本線・宮島線',
+        comment: '「動く電車の博物館」と呼ばれるほど多彩な車両が走る、日本最大級の路面電車です。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_chugoku_shikoku: 1, color_green: 1, is_tram: 1, is_sea: 0.6 })
+      },
+      {
+        name: '京都市営地下鉄', emoji: '🚇', area: '京都', color: '緑・朱', lines: '烏丸線・東西線',
+        comment: '古都・京都の南北と東西を結ぶ公営地下鉄。観光にも通勤にも欠かせない路線です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 1, area_kansai: 1, color_green: 0.9, color_red: 0.7, is_subway: 1 })
+      },
+      {
+        name: 'Osaka Metro', emoji: '🚇', area: '大阪', color: 'ブルー・レッド', lines: '御堂筋線・谷町線・四つ橋線・中央線',
+        comment: '大阪の地下を縦横無尽に走る巨大地下鉄網。真っ赤な御堂筋線は大動脈として知られています。',
+        traits: makeTraits({ is_shitetsu: 1, is_third_sector: 0, is_public: 0, area_kansai: 1, area_osaka_direct: 1, color_blue: 0.8, color_red: 0.9, is_subway: 1 })
+      },
+      {
+        name: '札幌市営地下鉄', emoji: '🚇', area: '北海道', color: '緑・オレンジ・青', lines: '南北線・東西線・東豊線',
+        comment: '全国でも珍しい「ゴムタイヤ方式」を採用している、静かで雪に強い地下鉄です。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 0, is_public: 1, area_hokkaido: 1, color_green: 0.9, color_orange: 0.8, is_subway: 1 })
+      },
+      {
+        name: 'つくばエクスプレス', emoji: '🚄', area: '東京・埼玉・千葉・茨城', color: '赤・紺・白', lines: 'つくばエクスプレス線',
+        comment: '秋葉原とつくばを最速45分で結ぶ高速路線。第三セクターながら圧倒的なスピードと人気を誇ります。',
+        traits: makeTraits({ is_shitetsu: 0, is_third_sector: 1, is_public: 0, area_kanto: 1, area_tokyo_direct: 1, color_blue: 0.9, color_red: 0.9 })
+      }
+    ];
+
+    const ANSWER_VAL = {
+      'はい': 1.0,
+      'どちらかと言うとはい': 0.75,
+      'わからない': null,
+      'どちらかと言うといいえ': 0.25,
+      'いいえ': 0.0
+    };
+
+    const QUESTION_CATEGORIES = ['営業エリア', 'イメージカラー', '会社形態', '特急・観光列車', '路線形態', '駅名・ターミナル'];
+
+    let qaHistory = [];
+    let currentQuestionObj = null;
+    let wrongGuesses = [];
+    let currentGuess = null;
+    let shareTextCache = '';
+    let isBusy = false;
+    let currentStartCategory = '';
+
+    // 共通UIヘルパー
+    function $(id) {
+      return document.getElementById(id);
+    }
+
+    function showToast(msg) {
+      const toast = $('toast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      setTimeout(() => toast.classList.add('opacity-0'), 2200);
+    }
+
+    function buildTwitterIntentUrl(text) {
+      return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
+    }
+
+    function initStartShareLink() {
+      const btn = $('btn-share-start');
+      if (!btn) return;
+      const text = '【鉄道会社当てゲーム】\n思い浮かべた日本の鉄道会社（JR・私鉄・三セク・公営・モノレール等）を質問で当てるゲーム！🚄\n#鉄道会社当てゲーム';
+      btn.href = buildTwitterIntentUrl(text);
+    }
+
+    function updateResultShare(text) {
+      shareTextCache = text;
+      const btn = $('btn-share-result');
+      if (btn) btn.href = buildTwitterIntentUrl(text);
+    }
+
+    function copyTextToClipboard(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('結果をコピーしました！📋');
+      } catch (err) {
+        showToast('コピーに失敗しました');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function showScreen(name) {
+      ['start', 'question', 'result'].forEach(s => {
+        const el = $(`screen-${s}`);
+        if (el) el.classList.toggle('hidden', s !== name);
+      });
+    }
+
+    function setLoading(flag) {
+      isBusy = flag;
+      const overlay = $('loading-overlay');
+      if (overlay) overlay.classList.toggle('hidden', !flag);
+    }
+
+    function updateProgressUI(confidence) {
+      const qCount = $('question-count');
+      const cText = $('confidence-text');
+      const cBar = $('confidence-bar');
+      const btnUndo = $('btn-undo');
+      if (qCount) qCount.textContent = `Q${qaHistory.length + 1}`;
+      if (cText) cText.textContent = `推理の確信度: ${confidence}%`;
+      if (cBar) cBar.style.width = `${Math.max(5, Math.min(100, confidence))}%`;
+      if (btnUndo) btnUndo.disabled = qaHistory.length === 0;
+    }
+
+    // 独自推理エンジン
+    function getRankedCandidates() {
+      const candidates = RAILWAYS.filter(r => !wrongGuesses.includes(r.name));
+      const scored = candidates.map(r => {
+        let logScore = 0;
+        for (const h of qaHistory) {
+          const ans = ANSWER_VAL[h.answer];
+          if (ans === null || ans === undefined) continue;
+          const traitVal = r.traits[h.id] ?? 0.5;
+          const certainty = Math.abs(ans - 0.5) * 2;
+          const diff = Math.abs(traitVal - ans);
+          const matchProb = Math.max(0.03, 1 - diff * (0.75 + 0.22 * certainty));
+          logScore += Math.log(matchProb);
+        }
+        return { company: r, weight: Math.exp(logScore) };
+      });
+      const total = scored.reduce((s, x) => s + x.weight, 0) || 1;
+      scored.forEach(x => { x.prob = x.weight / total; });
+      scored.sort((a, b) => b.prob - a.prob);
+      return scored;
+    }
+
+    function pickNextQuestion(ranked, askedIds) {
+      const remaining = QUESTIONS.filter(q => !askedIds.has(q.id));
+      if (remaining.length === 0) return null;
+
+      if (qaHistory.length === 0) {
+        const preferred = remaining.filter(q => q.category === currentStartCategory);
+        const pool = preferred.length > 0 ? preferred : remaining;
+        return pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      const topCandidates = ranked.slice(0, Math.min(12, ranked.length));
+      const scoredQs = remaining.map(q => {
+        let yesProb = 0;
+        let weightSum = 0;
+        for (const c of topCandidates) {
+          const tv = c.company.traits[q.id] ?? 0.5;
+          yesProb += c.prob * tv;
+          weightSum += c.prob;
+        }
+        const ratio = weightSum > 0 ? yesProb / weightSum : 0.5;
+        const score = (1 - Math.abs(ratio - 0.5) * 2) + Math.random() * 0.08;
+        return { q, score };
+      });
+      scoredQs.sort((a, b) => b.score - a.score);
+      return scoredQs[0].q;
+    }
+
+    function runNextStep(forceContinue = false) {
+      setLoading(true);
+      setTimeout(() => {
+        const ranked = getRankedCandidates();
+        const top = ranked[0];
+        const second = ranked[1];
+        const askedIds = new Set(qaHistory.map(h => h.id));
+        const confidence = top ? Math.round(top.prob * 100) : 0;
+        const margin = top && second ? top.prob - second.prob : 1;
+
+        const shouldGuess = !forceContinue && top && (
+          (qaHistory.length >= 6 && top.prob >= 0.68 && margin >= 0.25) ||
+          (qaHistory.length >= 9 && top.prob >= 0.52) ||
+          qaHistory.length >= 13 ||
+          askedIds.size >= QUESTIONS.length
+        );
+
+        if (shouldGuess) {
+          currentGuess = {
+            companyName: top.company.name,
+            emoji: top.company.emoji,
+            area: top.company.area,
+            imageColor: top.company.color,
+            mainLines: top.company.lines,
+            comment: top.company.comment,
+            confidence
+          };
+          renderResultScreen();
+          return;
+        }
+
+        const nextQ = pickNextQuestion(ranked, askedIds);
+        if (!nextQ) {
+          if (top) {
+            currentGuess = {
+              companyName: top.company.name,
+              emoji: top.company.emoji,
+              area: top.company.area,
+              imageColor: top.company.color,
+              mainLines: top.company.lines,
+              comment: top.company.comment,
+              confidence
+            };
+            renderResultScreen();
+          } else {
+            setLoading(false);
+            showScreen('result');
+            $('verify-box').classList.add('hidden');
+            $('teach-box').classList.remove('hidden');
+          }
+          return;
+        }
+
+        currentQuestionObj = {
+          id: nextQ.id,
+          category: nextQ.category,
+          question: nextQ.text,
+          confidence
+        };
+        $('question-category').textContent = currentQuestionObj.category;
+        $('question-text').textContent = currentQuestionObj.question;
+        updateProgressUI(confidence);
+        setLoading(false);
+        showScreen('question');
+      }, 360);
+    }
+
+    function renderResultScreen() {
+      setLoading(false);
+      $('result-subtitle').textContent = wrongGuesses.length === 0
+        ? 'あなたの思い浮かべている鉄道会社は…'
+        : 'もしかして、この鉄道会社では？';
+      $('result-emoji').textContent = currentGuess.emoji;
+      $('result-name').textContent = currentGuess.companyName;
+      $('meta-area').textContent = currentGuess.area;
+      $('meta-color').textContent = currentGuess.imageColor;
+      $('meta-lines').textContent = currentGuess.mainLines;
+      $('result-comment').textContent = currentGuess.comment;
+
+      $('verify-box').classList.remove('hidden');
+      $('celebrate-box').classList.add('hidden');
+      $('teach-box').classList.add('hidden');
+      $('teach-error').classList.add('hidden');
+      $('reaction-box').classList.add('hidden');
+      $('actual-company-input').value = '';
+
+      updateResultShare(
+        `【鉄道会社当てゲーム】\n推理結果：「${currentGuess.companyName}」${currentGuess.emoji}\nあなたの好きな鉄道会社は当てられるかな？\n#鉄道会社当てゲーム`
+      );
+      showScreen('result');
+    }
+
+    function showTeachReaction(actualCompany) {
+      $('reaction-box').classList.remove('hidden');
+      $('reaction-thanks').textContent = `「${actualCompany}」ですね！教えてくれてありがとうございます！`;
+      $('reaction-text').textContent = `「${actualCompany}」を記録しました！さすがのチョイスですね。`;
+
+      try {
+        const storageKey = 'rail_guess_game_feedback';
+        const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        saved.push({
+          actualCompany,
+          guessedCompany: currentGuess?.companyName || '',
+          questionCount: qaHistory.length,
+          savedAt: new Date().toISOString()
+        });
+        localStorage.setItem(storageKey, JSON.stringify(saved));
+      } catch (_) {}
+
+      updateResultShare(
+        `【鉄道会社当てゲーム】\n思い浮かべた「${actualCompany}」を${qaHistory.length}問でも当てられず、ゲームに勝利しました！🚃\n#鉄道会社当てゲーム`
+      );
+    }
+
+    function handleTeachSubmit(event) {
+      if (event) event.preventDefault();
+      const input = $('actual-company-input');
+      const err = $('teach-error');
+      const val = input.value.trim();
+      if (!val) {
+        err.classList.remove('hidden');
+        input.focus();
+        return;
+      }
+      err.classList.add('hidden');
+      $('teach-box').classList.add('hidden');
+      showTeachReaction(val);
+    }
+
+    // 紙吹雪アニメーション
+    function launchConfetti() {
+      const canvas = $('confetti-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ['#1d4ed8', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+      const particles = Array.from({ length: 80 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -10 - Math.random() * canvas.height * 0.4,
+        w: 6 + Math.random() * 6,
+        h: 6 + Math.random() * 10,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: 2.5 + Math.random() * 4,
+        vx: (Math.random() - 0.5) * 3,
+        rot: Math.random() * 360
+      }));
+      let frame = 0;
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.y += p.vy;
+          p.x += p.vx;
+          p.rot += 4;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frame++;
+        if (frame < 140) {
+          requestAnimationFrame(draw);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      draw();
+    }
+
+    function startGame() {
+      qaHistory = [];
+      wrongGuesses = [];
+      currentGuess = null;
+      currentStartCategory = QUESTION_CATEGORIES[Math.floor(Math.random() * QUESTION_CATEGORIES.length)];
+      showScreen('question');
+      runNextStep(false);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initStartShareLink();
+
+      $('btn-start')?.addEventListener('click', startGame);
+      $('btn-restart-top')?.addEventListener('click', startGame);
+      $('btn-restart-result')?.addEventListener('click', startGame);
+
+      document.querySelectorAll('.choice-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (isBusy || !currentQuestionObj) return;
+          qaHistory.push({
+            id: currentQuestionObj.id,
+            category: currentQuestionObj.category,
+            question: currentQuestionObj.question,
+            answer: btn.dataset.answer
+          });
+          runNextStep(false);
+        });
+      });
+
+      $('btn-undo')?.addEventListener('click', () => {
+        if (isBusy || qaHistory.length === 0) return;
+        const prev = qaHistory.pop();
+        currentQuestionObj = {
+          id: prev.id,
+          category: prev.category,
+          question: prev.question,
+          confidence: Math.max(0, qaHistory.length * 8)
+        };
+        $('question-category').textContent = currentQuestionObj.category;
+        $('question-text').textContent = currentQuestionObj.question;
+        updateProgressUI(currentQuestionObj.confidence);
+      });
+
+      $('btn-correct')?.addEventListener('click', () => {
+        $('verify-box').classList.add('hidden');
+        $('celebrate-box').classList.remove('hidden');
+        $('celebrate-meta').textContent = `Q${qaHistory.length}（${qaHistory.length}問）でピタリと当てました！`;
+        updateResultShare(
+          `【鉄道会社当てゲーム】\n思い浮かべた「${currentGuess.companyName}」${currentGuess.emoji}を、${qaHistory.length}問で見事に当てられました！\n#鉄道会社当てゲーム`
+        );
+        launchConfetti();
+      });
+
+      $('btn-wrong-continue')?.addEventListener('click', () => {
+        if (currentGuess?.companyName && !wrongGuesses.includes(currentGuess.companyName)) {
+          wrongGuesses.push(currentGuess.companyName);
+        }
+        showScreen('question');
+        runNextStep(true);
+      });
+
+      $('btn-giveup')?.addEventListener('click', () => {
+        if (currentGuess?.companyName && !wrongGuesses.includes(currentGuess.companyName)) {
+          wrongGuesses.push(currentGuess.companyName);
+        }
+        $('verify-box').classList.add('hidden');
+        $('teach-error').classList.add('hidden');
+        $('teach-box').classList.remove('hidden');
+        setTimeout(() => $('actual-company-input')?.focus(), 50);
+      });
+
+      $('teach-form')?.addEventListener('submit', handleTeachSubmit);
+      $('actual-company-input')?.addEventListener('input', (e) => {
+        if (e.target.value.trim()) $('teach-error').classList.add('hidden');
+      });
+
+      $('btn-copy-result')?.addEventListener('click', () => {
+        copyTextToClipboard(shareTextCache);
+      });
+
+      window.addEventListener('resize', () => {
+        const canvas = $('confetti-canvas');
+        if (canvas) {
+          canvas.width = window.innerWidth;
+          canvas.height = window.innerHeight;
+        }
+      });
+    });
+  </script>
+</body>
+</html>
